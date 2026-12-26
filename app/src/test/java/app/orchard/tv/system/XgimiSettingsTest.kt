@@ -32,6 +32,40 @@ class XgimiSettingsTest {
     private val pm = shadowOf(context.packageManager)
     private val service = ComponentName("com.android.newsettings", "com.xgimi.newsettings.SettingService")
 
+    private val legacy = ComponentName("com.android.newsettings", "com.android.newsettings.SettingService")
+
+    @Test
+    fun h1sStartsMainPanelWithoutPageExtrasAndLeavesNetworkAlone() {
+        pm.addServiceIfNotPresent(legacy).exported = true
+        val caller = RecordingContext(serviceResult = legacy)
+        SystemProbe.startSettingsIntent(caller, SystemProbe.settingsIntent(caller))
+        val intent = caller.services.single()
+        assertEquals(legacy, intent.component)
+        assertEquals("com.xgimi.settings.SETTINGS", intent.action)
+        assertNull(intent.extras)
+        assertTrue(caller.activities.isEmpty())
+        assertTrue(networkCandidates().last().filterEquals(networkFirst(context)))
+    }
+
+    @Test
+    fun modernSettingsServiceWinsWhenBothArePresent() {
+        pm.addServiceIfNotPresent(legacy).exported = true
+        pm.addServiceIfNotPresent(service).exported = true
+        assertService(SystemProbe.settingsIntent(context), "Settings://com.xgimi.misckey.main/mainPage")
+    }
+
+    @Test
+    fun inaccessibleLegacyServiceFallsBackToSettingsActivity() {
+        val info = pm.addServiceIfNotPresent(legacy)
+        info.exported = true
+        val caller = RecordingContext(serviceThrows = true)
+        SystemProbe.startSettingsIntent(caller, SystemProbe.settingsIntent(caller))
+        assertEquals(legacy, caller.services.single().component)
+        assertTrue(settingsCandidates().last().filterEquals(caller.activities.single()))
+        info.exported = false
+        assertTrue(settingsCandidates().last().filterEquals(SystemProbe.settingsIntent(context)))
+    }
+
     @Test
     fun settingsSelectsExportedServiceWithoutAnyActivity() {
         pm.addServiceIfNotPresent(service).exported = true

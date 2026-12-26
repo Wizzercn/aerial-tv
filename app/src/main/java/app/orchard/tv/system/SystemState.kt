@@ -285,6 +285,7 @@ object SystemProbe {
         ChanghongSettings.intent(context)
             ?: fengOsSettingsIntent(context)
             ?: xgimiSettingsIntent(context, "Settings://com.xgimi.misckey.main/mainPage")
+            ?: legacyXgimiSettingsIntent(context)
             ?: smartisanSettingsIntent(context)
             ?: konkaSettingsIntent(context)
             ?: haierSettingsPanel(context)
@@ -543,6 +544,7 @@ object SystemProbe {
     }
 
     private val XGIMI_SETTINGS = ComponentName("com.android.newsettings", "com.xgimi.newsettings.SettingService")
+    private val XGIMI_LEGACY_SETTINGS = ComponentName("com.android.newsettings", "com.android.newsettings.SettingService")
     private const val XGIMI_NETWORK_PAGE = "Settings://com.xgimi.settings.net/wifi_misckey"
 
     /**
@@ -656,6 +658,14 @@ object SystemProbe {
         return intent.takeIf { context.packageManager.resolveService(it, 0)?.serviceInfo?.exported == true }
     }
 
+    // H1S (GMUI 3.7.79, Android 5.1): the old service opens the main panel without
+    // extras. Do not send it the newer firmware's network or input deep links.
+    private fun legacyXgimiSettingsIntent(context: Context): Intent? {
+        val intent = Intent("com.xgimi.settings.SETTINGS").setComponent(XGIMI_LEGACY_SETTINGS)
+        val info = context.packageManager.resolveService(intent, 0)?.serviceInfo ?: return null
+        return intent.takeIf { info.exported && info.enabled && info.applicationInfo.enabled }
+    }
+
     fun startSettingsIntent(context: Context, intent: Intent) {
         if (HisiliconTpvSources.open(context, intent)) return
         if (DroidlogicTvControl.openHaier(context, intent)) return
@@ -687,7 +697,7 @@ object SystemProbe {
             context.startActivity(settingsLaunchIntent(context, settingsActivityIntent(context)))
             return
         }
-        val activity = if (intent.component == XGIMI_SETTINGS) {
+        val activity = if (intent.component == XGIMI_SETTINGS || intent.component == XGIMI_LEGACY_SETTINGS) {
             val shown = runCatching { context.startService(intent) }.getOrNull() != null
             if (shown) return
             if (intent.getStringExtra("data") == XGIMI_NETWORK_PAGE) {
